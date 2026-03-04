@@ -1,644 +1,397 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { initializeApp } from 'firebase/app';
-import { 
-  getFirestore, 
-  collection, 
-  doc, 
-  setDoc, 
-  getDoc, 
-  onSnapshot, 
-  updateDoc, 
-  query,
-  deleteDoc
-} from 'firebase/firestore';
-import { 
-  getAuth, 
-  signInAnonymously, 
-  onAuthStateChanged,
-  signInWithCustomToken 
-} from 'firebase/auth';
-import { 
-  User, 
-  Mail, 
-  CreditCard, 
-  FileText, 
-  CheckCircle, 
-  Clock, 
-  XCircle, 
-  ShieldCheck,
-  LogOut,
-  Send,
-  Lock,
-  History,
-  Info,
-  ArrowRight,
-  ExternalLink,
-  Calendar,
-  Settings,
-  Plus,
-  Trash2,
-  Save,
-  KeyRound,
-  UserPlus,
-  ChevronRight,
-  Search,
-  Building2,
-  AlertTriangle,
-  ChevronDown
-} from 'lucide-react';
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>彰師大國文系退會申請系統</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; background-color: #f8fafc; }
+        .animate-in { animation: fadeIn 0.4s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        /* 隱藏滾動條 */
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
 
-// --- Firebase Configuration ---
-const firebaseConfig = {
-  apiKey: "AIzaSyDoaMhgbPQzzUkRz5zULdDDJePrBpddJBc",
-  authDomain: "ncuechineserefund.firebaseapp.com",
-  projectId: "ncuechineserefund",
-  storageBucket: "ncuechineserefund.firebasestorage.app",
-  messagingSenderId: "238832599171",
-  appId: "1:238832599171:web:373e1cd240215834ab9bb6",
-  measurementId: "G-XFGX397RJ1"
-};
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-const db = getFirestore(app);
-const appId = typeof __app_id !== 'undefined' ? __app_id : 'ncue-chinese-refund-v2';
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, updateDoc, query } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
-// --- Constants & Comprehensive Taiwan Bank Data ---
-const ADMIN_PASSWORD = "ncuech2024"; 
-const REFUND_AMOUNT = 500; 
+        // 使用你提供的 Firebase 配置
+        const firebaseConfig = {
+            apiKey: "AIzaSyDoaMhgbPQzzUkRz5zULdDDJePrBpddJBc",
+            authDomain: "ncuechineserefund.firebaseapp.com",
+            projectId: "ncuechineserefund",
+            storageBucket: "ncuechineserefund.firebasestorage.app",
+            messagingSenderId: "238832599171",
+            appId: "1:238832599171:web:373e1cd240215834ab9bb6",
+            measurementId: "G-XFGX397RJ1"
+        };
 
-// 台灣完整金融機構代碼列表 (包含銀行、信用合作社、農漁會)
-const ALL_TAIWAN_BANKS = [
-  { code: '001', name: '中央信託局' }, { code: '004', name: '臺灣銀行' }, { code: '005', name: '土地銀行' },
-  { code: '006', name: '合作金庫' }, { code: '007', name: '第一銀行' }, { code: '008', name: '華南銀行' },
-  { code: '009', name: '彰化銀行' }, { code: '011', name: '上海銀行' }, { code: '012', name: '台北富邦' },
-  { code: '013', name: '國泰世華' }, { code: '016', name: '高雄銀行' }, { code: '017', name: '兆豐銀行' },
-  { code: '018', name: '農業金庫' }, { code: '021', name: '花旗銀行' }, { code: '025', name: '首都銀行' },
-  { code: '039', name: '澳盛銀行' }, { code: '040', name: '浙商銀行' }, { code: '048', name: '王道銀行' },
-  { code: '050', name: '臺灣企銀' }, { code: '052', name: '渣打銀行' }, { code: '053', name: '台中銀行' },
-  { code: '054', name: '京城銀行' }, { code: '081', name: '匯豐銀行' }, { code: '101', name: '瑞興銀行' },
-  { code: '102', name: '華泰銀行' }, { code: '103', name: '新光銀行' }, { code: '104', name: '台北五信' },
-  { code: '106', name: '台北九信' }, { code: '108', name: '陽信銀行' }, { code: '114', name: '基隆一信' },
-  { code: '115', name: '基隆二信' }, { code: '118', name: '板信銀行' }, { code: '119', name: '淡水一信' },
-  { code: '120', name: '淡水信用' }, { code: '124', name: '宜蘭信用' }, { code: '127', name: '桃園信用' },
-  { code: '130', name: '新竹一信' }, { code: '132', name: '新竹三信' }, { code: '146', name: '台中二信' },
-  { code: '147', name: '三信銀行' }, { code: '158', name: '彰化一信' }, { code: '161', name: '彰化五信' },
-  { code: '162', name: '彰化十信' }, { code: '163', name: '鹿港信用' }, { code: '165', name: '北斗信用' },
-  { code: '178', name: '嘉義三信' }, { code: '179', name: '嘉義四信' }, { code: '188', name: '台南三信' },
-  { code: '204', name: '高雄三信' }, { code: '215', name: '花蓮一信' }, { code: '216', name: '花蓮二信' },
-  { code: '222', name: '澎湖一信' }, { code: '223', name: '澎湖二信' }, { code: '224', name: '金門信用' },
-  { code: '700', name: '中華郵政 (郵局)' }, { code: '803', name: '聯邦銀行' }, { code: '805', name: '遠東銀行' },
-  { code: '806', name: '元大銀行' }, { code: '807', name: '永豐銀行' }, { code: '808', name: '玉山銀行' },
-  { code: '809', name: '凱基銀行' }, { code: '810', name: '星展銀行' }, { code: '812', name: '台新銀行' },
-  { code: '814', name: '大眾銀行' }, { code: '815', name: '日盛銀行' }, { code: '816', name: '安泰銀行' },
-  { code: '822', name: '中國信託' }, { code: '823', name: '將來銀行' }, { code: '824', name: '連線銀行 (LINE Bank)' },
-  { code: '826', name: '樂天銀行' }, { code: '951', name: '中信農漁' }, { code: '954', name: '各級農漁會' }
-];
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
 
-const DEFAULT_GUIDELINES_TEXT = `本系統僅限本系具備學籍之學生申請。
-申請前請先備齊銀行/郵局之代碼與帳號。
-退費金額統一由系學會財務小組核撥。
-資料填寫錯誤導致匯款失敗，需自擔手續費。`;
+        // 將 SDK 和變數掛載到 window 供 React 組件使用
+        window.FirebaseApp = { db, auth, doc, setDoc, getDoc, collection, onSnapshot, updateDoc, query, signInAnonymously, onAuthStateChanged };
+    </script>
 
-export default function App() {
-  const [user, setUser] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [view, setView] = useState('home');
-  const [userData, setUserData] = useState(null);
-  const [applications, setApplications] = useState([]);
-  const [announcements, setAnnouncements] = useState([]);
-  const [guidelinesRaw, setGuidelinesRaw] = useState('');
-  const [adminTab, setAdminTab] = useState('pending');
-  
-  // Login States
-  const [loginId, setLoginId] = useState('');
-  const [password, setPassword] = useState('');
-  const [isRegistering, setIsRegistering] = useState(false);
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [loginStep, setLoginStep] = useState(1);
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+        const { 
+            User, Mail, CreditCard, FileText, CheckCircle, Clock, XCircle, ShieldCheck, 
+            LogOut, Send, Lock, History, Info, ArrowRight, ExternalLink, Calendar, 
+            Settings, Plus, Trash2, Save, KeyRound, UserPlus, ChevronRight, Search, 
+            Building2, AlertTriangle, ChevronDown 
+        } = lucide;
 
-  // Profile Form States
-  const [selectedBank, setSelectedBank] = useState(null);
-  const [bankSearch, setBankSearch] = useState('');
-  const [showBankDropdown, setShowBankDropdown] = useState(false);
-  const [accountNumber, setAccountNumber] = useState('');
+        const ADMIN_PASSWORD = "ncuech2024"; 
+        const REFUND_AMOUNT = 500; 
+        const appId = 'ncue-chinese-refund-v2';
 
-  // Admin States
-  const [adminInput, setAdminInput] = useState('');
-  const [rejectReason, setRejectReason] = useState('');
-  const [showRejectModal, setShowRejectModal] = useState(null);
-  const [editingGuidelines, setEditingGuidelines] = useState('');
+        const BANKS = [
+            { code: '004', name: '臺灣銀行' }, { code: '005', name: '土地銀行' }, { code: '006', name: '合作金庫' },
+            { code: '007', name: '第一銀行' }, { code: '008', name: '華南銀行' }, { code: '009', name: '彰化銀行' },
+            { code: '012', name: '台北富邦' }, { code: '013', name: '國泰世華' }, { code: '017', name: '兆豐銀行' },
+            { code: '700', name: '中華郵政 (郵局)' }, { code: '808', name: '玉山銀行' }, { code: '812', name: '台新銀行' },
+            { code: '822', name: '中國信託' }, { code: '824', name: '連線銀行 (LINE Bank)' }
+        ];
 
-  // --- Auth & Data Initializing ---
-  useEffect(() => {
-    const initAuth = async () => {
-      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-        await signInWithCustomToken(auth, __initial_auth_token);
-      } else {
-        await signInAnonymously(auth);
-      }
-    };
-    initAuth();
-    const unsubscribe = onAuthStateChanged(auth, (u) => {
-      setUser(u);
-      setLoading(false);
-    });
-    return () => unsubscribe();
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
-
-    const userRef = doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'info');
-    const unsubProfile = onSnapshot(userRef, (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        setUserData(data);
-        if (data.bankCode) {
-          const foundBank = ALL_TAIWAN_BANKS.find(b => b.code === data.bankCode);
-          if (foundBank) setSelectedBank(foundBank);
-        }
-        if (data.bankAccount) setAccountNumber(data.bankAccount);
-      }
-    });
-
-    const appsRef = collection(db, 'artifacts', appId, 'public', 'data', 'applications');
-    const unsubApps = onSnapshot(appsRef, (querySnapshot) => {
-      const apps = [];
-      querySnapshot.forEach((doc) => apps.push({ id: doc.id, ...doc.data() }));
-      setApplications(apps.sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt)));
-    });
-
-    const announceRef = collection(db, 'artifacts', appId, 'public', 'data', 'announcements');
-    const unsubAnnounce = onSnapshot(announceRef, (querySnapshot) => {
-      const ann = [];
-      querySnapshot.forEach((doc) => ann.push({ id: doc.id, ...doc.data() }));
-      setAnnouncements(ann.sort((a, b) => new Date(b.date) - new Date(a.date)));
-    });
-
-    const guideDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'config', 'guidelines');
-    const unsubGuide = onSnapshot(guideDocRef, (docSnap) => {
-      if (docSnap.exists()) {
-        setGuidelinesRaw(docSnap.data().text);
-        setEditingGuidelines(docSnap.data().text);
-      } else {
-        setGuidelinesRaw(DEFAULT_GUIDELINES_TEXT);
-        setEditingGuidelines(DEFAULT_GUIDELINES_TEXT);
-      }
-    });
-
-    return () => { unsubProfile(); unsubApps(); unsubAnnounce(); unsubGuide(); };
-  }, [user]);
-
-  // --- Handlers ---
-  const handleCheckId = async () => {
-    if (!loginId.trim()) return;
-    const idRef = doc(db, 'artifacts', appId, 'public', 'data', 'account_map', loginId);
-    const idSnap = await getDoc(idRef);
-    setIsRegistering(!idSnap.exists());
-    setLoginStep(2);
-  };
-
-  const handleLoginOrRegister = async () => {
-    if (!password) return;
-    const idRef = doc(db, 'artifacts', appId, 'public', 'data', 'account_map', loginId);
-    
-    if (isRegistering) {
-      if (password !== confirmPassword) return alert("密碼不一致");
-      await setDoc(idRef, {
-        uid: user.uid,
-        studentId: loginId,
-        password: password,
-        createdAt: new Date().toISOString()
-      });
-      await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'info'), {
-        studentId: loginId
-      });
-      setView('profile');
-    } else {
-      const idSnap = await getDoc(idRef);
-      if (idSnap.data().password === password) {
-        await updateDoc(idRef, { uid: user.uid });
-        setView('application');
-      } else alert("密碼錯誤");
-    }
-  };
-
-  const handleSaveProfile = async (e) => {
-    e.preventDefault();
-    if (!selectedBank) return alert("請選擇銀行/郵局");
-    if (accountNumber.length < 10) return alert("匯款帳號長度不足 (需為 10-14 位數字)");
-
-    const formData = new FormData(e.target);
-    const updatedData = {
-      studentId: loginId,
-      name: formData.get('name'),
-      className: formData.get('className'),
-      bankCode: selectedBank.code,
-      bankName: selectedBank.name,
-      bankAccount: accountNumber,
-      updatedAt: new Date().toISOString()
-    };
-    await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'info'), updatedData);
-    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'account_map', loginId), { name: updatedData.name });
-    setView('application');
-  };
-
-  const handleSubmitApplication = async (e) => {
-    e.preventDefault();
-    const appData = {
-      uid: user.uid,
-      studentId: userData.studentId,
-      name: userData.name,
-      className: userData.className,
-      reason: new FormData(e.target).get('reason'),
-      status: 'pending',
-      amount: REFUND_AMOUNT,
-      submittedAt: new Date().toISOString(),
-      bankInfo: `(${userData.bankCode}) ${userData.bankName} - ${userData.bankAccount}`
-    };
-    await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'applications', user.uid), appData);
-    alert("申請已成功提交！");
-  };
-
-  const handleAdminAction = async (targetId, status, reason = '') => {
-    await updateDoc(doc(db, 'artifacts', appId, 'public', 'data', 'applications', targetId), { 
-      status, 
-      processedAt: new Date().toISOString(), 
-      adminNote: reason 
-    });
-    setShowRejectModal(null);
-  };
-
-  // --- Search Logic ---
-  const filteredBanks = useMemo(() => {
-    const search = bankSearch.toLowerCase().trim();
-    if (!search) return ALL_TAIWAN_BANKS;
-    return ALL_TAIWAN_BANKS.filter(b => 
-      b.name.toLowerCase().includes(search) || b.code.includes(search)
-    );
-  }, [bankSearch]);
-
-  const guidelinesList = (guidelinesRaw || DEFAULT_GUIDELINES_TEXT).split('\n').filter(line => line.trim() !== '');
-
-  if (loading) return <div className="flex h-screen items-center justify-center font-bold text-slate-400">Loading...</div>;
-
-  return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans pb-10">
-      <nav className="bg-white/90 backdrop-blur-lg border-b border-slate-200 sticky top-0 z-50">
-        <div className="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => setView('home')}>
-            <div className="w-9 h-9 bg-indigo-600 rounded-xl flex items-center justify-center text-white font-black">彰</div>
-            <h1 className="font-black text-slate-800 tracking-tight">彰師國文系退會系統</h1>
-          </div>
-          <div className="flex items-center gap-6">
-            {view !== 'home' && <button onClick={() => setView('home')} className="text-xs font-bold text-slate-400 hover:text-indigo-600 transition-colors">回首頁</button>}
-            {user && (view === 'application' || view === 'profile') && <button onClick={() => window.location.reload()} className="p-2 text-slate-300 hover:text-red-500 transition-colors"><LogOut size={20} /></button>}
-            {view === 'home' && <button onClick={() => setView('admin_login')} className="flex items-center gap-1.5 text-[10px] font-black bg-slate-100 px-4 py-2 rounded-full text-slate-500 hover:bg-slate-200 transition-all uppercase tracking-tighter"><ShieldCheck size={14} /> 管理員</button>}
-          </div>
-        </div>
-      </nav>
-
-      <main className="max-w-3xl mx-auto pt-8 px-4">
-        {/* VIEW: HOME */}
-        {view === 'home' && (
-          <div className="animate-in fade-in slide-in-from-bottom-6 duration-700">
-            <div className="text-center py-16 px-6 bg-white rounded-[3rem] shadow-sm border border-slate-100 mb-8 relative overflow-hidden">
-              <div className="absolute top-0 right-0 -mr-20 -mt-20 w-64 h-64 bg-indigo-50 rounded-full blur-3xl opacity-40"></div>
-              <div className="relative z-10">
-                <h2 className="text-5xl font-black text-slate-900 mb-6 tracking-tighter">系學會退費申請</h2>
-                <p className="text-slate-500 text-lg max-w-sm mx-auto mb-10 leading-relaxed font-medium">請先登入學號以進行退費申請或查詢進度。</p>
-                <button onClick={() => { setView('login'); setLoginStep(1); }} className="group bg-indigo-600 text-white font-black py-5 px-14 rounded-[2rem] shadow-2xl shadow-indigo-200 hover:bg-indigo-700 hover:-translate-y-1 transition-all flex items-center justify-center gap-3 mx-auto">
-                  登入 / 註冊 <ArrowRight size={22} className="group-hover:translate-x-1 transition-transform" />
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-              <div className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm">
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="p-3 bg-orange-50 text-orange-600 rounded-2xl"><Info size={24} /></div>
-                  <h3 className="text-xl font-black">申請須知</h3>
-                </div>
-                <ul className="space-y-4 text-sm text-slate-500 font-semibold">
-                  {guidelinesList.map((line, i) => <li key={i} className="flex gap-2"><span>•</span> {line}</li>)}
-                </ul>
-              </div>
-              <div className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-sm">
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="p-3 bg-indigo-50 text-indigo-600 rounded-2xl"><Calendar size={24} /></div>
-                  <h3 className="text-xl font-black">最新公告</h3>
-                </div>
-                <div className="space-y-6">
-                  {announcements.map(ann => (
-                    <div key={ann.id} className="border-l-4 border-indigo-600 pl-4 py-1">
-                      <p className="text-[11px] text-slate-400 font-black mb-1">{new Date(ann.date).toLocaleDateString()}</p>
-                      <p className="text-sm text-slate-700 font-bold">{ann.content}</p>
-                    </div>
-                  ))}
-                  {announcements.length === 0 && <p className="text-xs text-slate-300 italic">目前無公告內容</p>}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* VIEW: LOGIN/REGISTER */}
-        {view === 'login' && (
-          <div className="max-w-md mx-auto bg-white rounded-[3rem] shadow-2xl p-10 border border-slate-50 animate-in zoom-in-95 duration-300">
-            <h2 className="text-3xl font-black text-slate-800 text-center mb-10 tracking-tight">
-              {loginStep === 1 ? "身分驗證" : isRegistering ? "註冊新帳號" : "歡迎回來"}
-            </h2>
+        function App() {
+            const [user, setUser] = useState(null);
+            const [view, setView] = useState('home'); // home, login, profile, application, admin_login, admin_panel
+            const [userData, setUserData] = useState(null);
+            const [applications, setApplications] = useState([]);
             
-            {loginStep === 1 ? (
-              <div className="space-y-6">
-                <div className="relative group">
-                  <User className="absolute left-5 top-5 text-slate-300 group-focus-within:text-indigo-600 transition-colors" size={20} />
-                  <input type="text" placeholder="輸入學號" className="w-full pl-14 pr-6 py-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-indigo-600 font-black tracking-widest transition-all" value={loginId} onChange={e => setLoginId(e.target.value)} />
-                </div>
-                <button onClick={handleCheckId} className="w-full bg-slate-900 text-white font-black py-5 rounded-3xl flex items-center justify-center gap-3 hover:bg-black transition-all shadow-xl">下一步 <ChevronRight size={20} /></button>
-              </div>
-            ) : (
-              <div className="space-y-6">
-                <div className="bg-indigo-50 px-6 py-4 rounded-3xl flex items-center gap-4 border border-indigo-100">
-                  <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center text-indigo-600 shadow-sm"><User size={20} /></div>
-                  <span className="font-black text-indigo-700 tracking-wider text-lg">{loginId}</span>
-                  <button onClick={() => setLoginStep(1)} className="ml-auto text-xs font-black text-indigo-300 hover:text-indigo-500 uppercase">變更</button>
-                </div>
+            // Login & Form States
+            const [loginId, setLoginId] = useState('');
+            const [password, setPassword] = useState('');
+            const [isRegistering, setIsRegistering] = useState(false);
+            const [loginStep, setLoginStep] = useState(1);
+            const [selectedBank, setSelectedBank] = useState(null);
+            const [accountNumber, setAccountNumber] = useState('');
+            const [adminInput, setAdminInput] = useState('');
+
+            useEffect(() => {
+                const checkFB = setInterval(() => {
+                    if (window.FirebaseApp) {
+                        clearInterval(checkFB);
+                        const { auth, signInAnonymously, onAuthStateChanged, db } = window.FirebaseApp;
+                        
+                        signInAnonymously(auth).catch(console.error);
+                        onAuthStateChanged(auth, (u) => {
+                            if (u) {
+                                setUser(u);
+                                setupListeners(db, u.uid);
+                            }
+                        });
+                    }
+                }, 100);
+            }, []);
+
+            const setupListeners = (db, uid) => {
+                const { doc, onSnapshot, collection } = window.FirebaseApp;
                 
-                <div className="relative group">
-                  <KeyRound className="absolute left-5 top-5 text-slate-300 group-focus-within:text-indigo-600 transition-colors" size={20} />
-                  <input type="password" placeholder="輸入密碼" className="w-full pl-14 pr-6 py-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-indigo-600 transition-all font-black" value={password} onChange={e => setPassword(e.target.value)} autoFocus />
-                </div>
+                // 監聽用戶個人資料
+                onSnapshot(doc(db, 'artifacts', appId, 'users', uid, 'profile', 'info'), (snap) => {
+                    if (snap.exists()) {
+                        const data = snap.data();
+                        setUserData(data);
+                        if (data.bankCode) setSelectedBank(BANKS.find(b => b.code === data.bankCode));
+                        if (data.bankAccount) setAccountNumber(data.bankAccount);
+                    }
+                });
 
-                {isRegistering && (
-                  <div className="relative group animate-in slide-in-from-top-2">
-                    <CheckCircle className="absolute left-5 top-5 text-slate-300 group-focus-within:text-indigo-600 transition-colors" size={20} />
-                    <input type="password" placeholder="再次確認密碼" className="w-full pl-14 pr-6 py-5 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-indigo-600 transition-all font-black" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
-                  </div>
-                )}
+                // 監聽所有申請案 (管理員視圖)
+                onSnapshot(collection(db, 'artifacts', appId, 'public', 'data', 'applications'), (snap) => {
+                    const apps = [];
+                    snap.forEach(d => apps.push({ id: d.id, ...d.data() }));
+                    setApplications(apps);
+                });
+            };
 
-                <button onClick={handleLoginOrRegister} className="w-full bg-indigo-600 text-white font-black py-5 rounded-3xl flex items-center justify-center gap-3 hover:bg-indigo-700 transition-all shadow-2xl shadow-indigo-200">
-                  {isRegistering ? <UserPlus size={20} /> : <Lock size={20} />}
-                  {isRegistering ? "立即註冊" : "進入系統"}
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+            const handleCheckId = async () => {
+                const { db, doc, getDoc } = window.FirebaseApp;
+                const idSnap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'account_map', loginId));
+                setIsRegistering(!idSnap.exists());
+                setLoginStep(2);
+            };
 
-        {/* VIEW: PROFILE (銀行選擇器完善) */}
-        {view === 'profile' && (
-          <div className="bg-white rounded-[3rem] shadow-sm p-10 border border-slate-100 animate-in fade-in slide-in-from-bottom-6">
-            <h2 className="text-2xl font-black mb-8 flex items-center gap-3">
-              <div className="w-10 h-10 bg-orange-100 text-orange-600 rounded-xl flex items-center justify-center"><Building2 size={24} /></div>
-              填寫撥款資訊
-            </h2>
-            
-            <form onSubmit={handleSaveProfile} className="space-y-8">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <label className="text-xs font-black text-slate-400 uppercase tracking-widest pl-2">姓名</label>
-                  <input name="name" required placeholder="例如：王小明" defaultValue={userData?.name} className="w-full px-6 py-4 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-600 font-bold" />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-xs font-black text-slate-400 uppercase tracking-widest pl-2">班級</label>
-                  <input name="className" required placeholder="例如：國文 114" defaultValue={userData?.className} className="w-full px-6 py-4 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-600 font-bold" />
-                </div>
-              </div>
+            const handleAuth = async () => {
+                const { db, doc, setDoc, getDoc, updateDoc } = window.FirebaseApp;
+                const idRef = doc(db, 'artifacts', appId, 'public', 'data', 'account_map', loginId);
 
-              {/* 銀行選擇器 */}
-              <div className="space-y-2 relative">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-widest pl-2">銀行 / 郵局 / 金融機構</label>
-                <div className="relative">
-                  <button 
-                    type="button"
-                    onClick={() => setShowBankDropdown(!showBankDropdown)}
-                    className="w-full px-6 py-5 bg-slate-50 border-none rounded-2xl flex items-center justify-between text-left group focus:ring-2 focus:ring-indigo-600 transition-all"
-                  >
-                    <span className={`font-black ${selectedBank ? 'text-slate-800' : 'text-slate-400'}`}>
-                      {selectedBank ? `(${selectedBank.code}) ${selectedBank.name}` : '請選擇金融機構 (含農漁會、合庫等)'}
-                    </span>
-                    <ChevronDown size={20} className={`text-slate-400 transition-transform ${showBankDropdown ? 'rotate-180' : ''}`} />
-                  </button>
+                if (isRegistering) {
+                    await setDoc(idRef, { uid: user.uid, studentId: loginId, password: password });
+                    await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'info'), { studentId: loginId });
+                    setView('profile');
+                } else {
+                    const snap = await getDoc(idRef);
+                    if (snap.data().password === password) {
+                        // 關聯當前匿名 UID 到該帳號
+                        await updateDoc(idRef, { uid: user.uid });
+                        // 這裡可以重新抓取一次資料確保 userData 同步
+                        const userSnap = await getDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'info'));
+                        if (userSnap.exists()) {
+                            setView('application');
+                        } else {
+                            setView('profile');
+                        }
+                    } else {
+                        alert("密碼錯誤，請檢查後再試。");
+                    }
+                }
+            };
 
-                  {showBankDropdown && (
-                    <div className="absolute top-full left-0 w-full mt-2 bg-white rounded-3xl shadow-2xl border border-slate-100 z-[100] overflow-hidden animate-in zoom-in-95">
-                      <div className="p-4 border-b border-slate-50 bg-slate-50/50 flex items-center gap-3">
-                        <Search size={18} className="text-slate-400" />
-                        <input 
-                          type="text" 
-                          placeholder="輸入代碼(如:700)或名稱(如:農會)..." 
-                          className="w-full bg-transparent border-none outline-none text-sm font-bold"
-                          value={bankSearch}
-                          onChange={e => setBankSearch(e.target.value)}
-                          autoFocus
-                        />
-                      </div>
-                      <div className="max-h-60 overflow-y-auto overscroll-contain">
-                        {filteredBanks.map(bank => (
-                          <button
-                            key={bank.code}
-                            type="button"
-                            onClick={() => { setSelectedBank(bank); setShowBankDropdown(false); setBankSearch(''); }}
-                            className="w-full px-6 py-4 flex items-center gap-4 hover:bg-indigo-50 transition-colors text-left border-b border-slate-50 last:border-none"
-                          >
-                            <span className="w-12 text-xs font-black text-indigo-600 bg-indigo-50 py-1 px-2 rounded-lg text-center">{bank.code}</span>
-                            <span className="font-bold text-slate-700">{bank.name}</span>
-                          </button>
-                        ))}
-                        {filteredBanks.length === 0 && (
-                          <div className="py-10 text-center text-slate-400 font-bold text-sm">找不到相關金融機構</div>
+            const handleSaveProfile = async (e) => {
+                e.preventDefault();
+                const { db, doc, setDoc } = window.FirebaseApp;
+                const formData = new FormData(e.target);
+                const data = {
+                    studentId: loginId,
+                    name: formData.get('name'),
+                    className: formData.get('className'),
+                    bankCode: selectedBank.code,
+                    bankName: selectedBank.name,
+                    bankAccount: accountNumber
+                };
+                await setDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'profile', 'info'), data);
+                setView('application');
+            };
+
+            const handleSubmitApp = async (e) => {
+                e.preventDefault();
+                const { db, doc, setDoc } = window.FirebaseApp;
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'applications', user.uid), {
+                    ...userData,
+                    reason: new FormData(e.target).get('reason'),
+                    status: 'pending',
+                    amount: REFUND_AMOUNT,
+                    submittedAt: new Date().toISOString()
+                });
+                alert("退會申請已提交成功！");
+            };
+
+            return (
+                <div className="min-h-screen">
+                    {/* Header */}
+                    <nav className="bg-white border-b px-6 h-16 flex items-center justify-between sticky top-0 z-50">
+                        <div className="flex items-center gap-2 cursor-pointer" onClick={() => setView('home')}>
+                            <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-black text-xs">彰</div>
+                            <span className="font-black text-slate-800 tracking-tight">國文系退會系統</span>
+                        </div>
+                        <div className="flex gap-4 items-center">
+                            {view === 'home' ? (
+                                <button onClick={() => setView('admin_login')} className="text-[10px] font-bold text-slate-400 hover:text-indigo-600 transition-colors">管理員登入</button>
+                            ) : (
+                                <button onClick={() => setView('home')} className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full hover:bg-slate-200">回首頁</button>
+                            )}
+                        </div>
+                    </nav>
+
+                    <main className="max-w-md mx-auto pt-10 px-4 pb-20">
+                        {view === 'home' && (
+                            <div className="animate-in text-center py-10">
+                                <h1 className="text-5xl font-black text-slate-900 mb-6 tracking-tighter">系學會退費</h1>
+                                <p className="text-slate-500 mb-10 text-lg font-medium leading-relaxed">線上辦理退費申請<br/>快速、透明、省時</p>
+                                <button onClick={() => setView('login')} className="bg-indigo-600 text-white font-black py-4 px-12 rounded-2xl shadow-xl shadow-indigo-100 hover:-translate-y-1 transition-all">立即開始辦理</button>
+                                
+                                <div className="mt-16 text-left space-y-4">
+                                    <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+                                        <h3 className="font-black text-lg mb-3 flex items-center gap-2 text-indigo-600"><Info size={20}/> 申請須知</h3>
+                                        <ul className="text-sm text-slate-500 font-bold space-y-2">
+                                            <li>• 本系統僅限本系具備學籍之學生申請。</li>
+                                            <li>• 申請前請先備齊銀行/郵局之代碼與帳號。</li>
+                                            <li>• 退費金額統一為新台幣 {REFUND_AMOUNT} 元。</li>
+                                            <li>• 資料填寫錯誤導致匯款失敗，需自擔手續費。</li>
+                                        </ul>
+                                    </div>
+                                    <div className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm">
+                                        <h3 className="font-black text-lg mb-3 flex items-center gap-2 text-indigo-600"><Calendar size={20}/> 最新公告</h3>
+                                        <div className="border-l-2 border-indigo-100 pl-4 py-1">
+                                            <p className="text-[10px] text-slate-400 font-black mb-1">2024.03.20</p>
+                                            <p className="text-sm font-bold text-slate-700">系統正式上線測試，如有 Bug 請回報系學會。</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         )}
-                      </div>
-                    </div>
-                  )}
+
+                        {view === 'login' && (
+                            <div className="bg-white p-10 rounded-[2.5rem] shadow-2xl border border-slate-100 animate-in">
+                                <h2 className="text-3xl font-black mb-8 text-center text-slate-900">{loginStep === 1 ? "驗證學號" : isRegistering ? "註冊帳號" : "登入系統"}</h2>
+                                {loginStep === 1 ? (
+                                    <div className="space-y-4">
+                                        <input type="text" placeholder="請輸入學號 (例: S110...)" className="w-full p-5 bg-slate-50 rounded-2xl font-black outline-none border-2 border-transparent focus:border-indigo-600 transition-all" value={loginId} onChange={e => setLoginId(e.target.value)} />
+                                        <button onClick={handleCheckId} className="w-full bg-slate-900 text-white font-black py-5 rounded-2xl hover:bg-black transition-colors">下一步</button>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-4">
+                                        <div className="bg-indigo-50 p-4 rounded-xl text-indigo-600 font-black text-center mb-2 tracking-widest">{loginId}</div>
+                                        <input type="password" placeholder="請輸入密碼" className="w-full p-5 bg-slate-50 rounded-2xl font-black outline-none border-2 border-transparent focus:border-indigo-600 transition-all" value={password} onChange={e => setPassword(e.target.value)} />
+                                        <button onClick={handleAuth} className="w-full bg-indigo-600 text-white font-black py-5 rounded-2xl shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-colors">{isRegistering ? "建立帳號" : "進入系統"}</button>
+                                        <button onClick={() => setLoginStep(1)} className="w-full text-sm text-slate-400 font-bold py-2">返回上一步</button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {view === 'profile' && (
+                            <div className="bg-white p-10 rounded-[2.5rem] shadow-xl border border-slate-100 animate-in">
+                                <h2 className="text-2xl font-black mb-8 text-slate-900">填寫撥款帳戶</h2>
+                                <form onSubmit={handleSaveProfile} className="space-y-5">
+                                    <div className="grid grid-cols-2 gap-4">
+                                        <div className="space-y-1">
+                                            <label className="text-[10px] font-black text-slate-400 px-1">姓名</label>
+                                            <input name="name" required placeholder="王小明" defaultValue={userData?.name} className="w-full p-4 bg-slate-50 rounded-xl font-bold border-none" />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <label className="text-[10px] font-black text-slate-400 px-1">班級</label>
+                                            <input name="className" required placeholder="國一甲" defaultValue={userData?.className} className="w-full p-4 bg-slate-50 rounded-xl font-bold border-none" />
+                                        </div>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-[10px] font-black text-slate-400 px-1">銀行 / 郵局</label>
+                                        <select className="w-full p-4 bg-slate-50 rounded-xl font-bold border-none appearance-none" required onChange={e => setSelectedBank(BANKS.find(b => b.code === e.target.value))}>
+                                            <option value="">請選擇代碼</option>
+                                            {BANKS.map(b => <option key={b.code} value={b.code}>({b.code}) {b.name}</option>)}
+                                        </select>
+                                    </div>
+                                    <div className="space-y-1">
+                                        <label className="text-[10px] font-black text-slate-400 px-1">銀行帳號</label>
+                                        <input placeholder="僅輸入數字" className="w-full p-4 bg-slate-50 rounded-xl font-black tracking-widest border-none" value={accountNumber} onChange={e => setAccountNumber(e.target.value.replace(/\D/g, ''))} required />
+                                    </div>
+                                    <button type="submit" className="w-full bg-slate-900 text-white font-black py-5 rounded-2xl shadow-xl mt-4">儲存並繼續</button>
+                                </form>
+                            </div>
+                        )}
+
+                        {view === 'application' && (
+                            <div className="animate-in space-y-6">
+                                <div className="bg-indigo-600 p-10 rounded-[2.5rem] text-white shadow-2xl relative overflow-hidden">
+                                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -mr-10 -mt-10 blur-2xl"></div>
+                                    <p className="text-[10px] font-black opacity-60 tracking-[0.2em] mb-2 uppercase">Verified Student</p>
+                                    <h2 className="text-4xl font-black mb-1">{userData?.name}</h2>
+                                    <p className="font-bold opacity-80">{userData?.studentId} | {userData?.className}</p>
+                                </div>
+
+                                {applications.find(a => a.id === user.uid) ? (
+                                    <div className="bg-white p-10 rounded-[2.5rem] border border-slate-100 text-center space-y-4 shadow-sm">
+                                        <div className="w-20 h-20 bg-orange-100 text-orange-600 rounded-3xl flex items-center justify-center mx-auto"><Clock size={40}/></div>
+                                        <h3 className="text-2xl font-black text-slate-900">申請審核中</h3>
+                                        <p className="text-slate-500 font-bold">預計核撥金額：<span className="text-indigo-600">$ {REFUND_AMOUNT}</span></p>
+                                        <div className="bg-slate-50 p-5 rounded-2xl text-[10px] font-bold text-slate-400 text-left leading-relaxed">
+                                            匯款資訊核對中：<br/>
+                                            <span className="text-slate-600">({userData?.bankCode}) {userData?.bankName} - {userData?.bankAccount}</span>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="bg-white p-10 rounded-[2.5rem] border border-slate-100 shadow-sm">
+                                        <h3 className="text-xl font-black mb-6 flex items-center gap-2"><FileText size={20} className="text-indigo-600"/> 提交正式申請</h3>
+                                        <form onSubmit={handleSubmitApp} className="space-y-6">
+                                            <div className="p-6 bg-indigo-50 rounded-2xl flex justify-between items-center border border-indigo-100/50">
+                                                <span className="font-black text-indigo-600">退費總額</span>
+                                                <span className="text-3xl font-black text-indigo-600 tracking-tighter">$ {REFUND_AMOUNT}</span>
+                                            </div>
+                                            <div className="space-y-2">
+                                                <label className="text-[10px] font-black text-slate-400 px-1 uppercase">Reason for refund</label>
+                                                <textarea name="reason" rows="4" placeholder="請簡述您的退會原因..." className="w-full p-5 bg-slate-50 rounded-2xl font-bold border-none outline-none focus:ring-2 focus:ring-indigo-600 transition-all resize-none" required></textarea>
+                                            </div>
+                                            <button type="submit" className="w-full bg-indigo-600 text-white font-black py-5 rounded-2xl shadow-lg shadow-indigo-100 hover:bg-indigo-700 transition-colors">確認無誤，送出申請</button>
+                                        </form>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {view === 'admin_login' && (
+                            <div className="max-w-xs mx-auto text-center pt-20 animate-in">
+                                <div className="w-20 h-20 bg-rose-50 text-rose-600 rounded-[2rem] flex items-center justify-center mx-auto mb-8 shadow-inner"><Lock size={40}/></div>
+                                <h2 className="text-2xl font-black mb-4 text-slate-900">管理員後台</h2>
+                                <p className="text-sm font-bold text-slate-400 mb-8">請輸入管理金鑰以驗證權限</p>
+                                <input type="password" placeholder="Key..." className="w-full p-5 bg-white border border-slate-200 rounded-2xl text-center font-black tracking-[0.5em] mb-4 outline-none focus:border-rose-600 transition-all" onChange={e => setAdminInput(e.target.value)} />
+                                <button onClick={() => adminInput === ADMIN_PASSWORD ? setView('admin_panel') : alert("金鑰不正確！")} className="w-full bg-rose-600 text-white font-black py-5 rounded-2xl shadow-xl shadow-rose-100 hover:bg-rose-700 transition-colors">驗證進入</button>
+                            </div>
+                        )}
+
+                        {view === 'admin_panel' && (
+                            <div className="animate-in space-y-6">
+                                <div className="flex justify-between items-center px-2">
+                                    <div>
+                                        <h2 className="text-3xl font-black text-slate-900 tracking-tighter">案件管理</h2>
+                                        <p className="text-xs font-bold text-slate-400">目前共有 {applications.length} 筆申請紀錄</p>
+                                    </div>
+                                    <button onClick={() => setView('home')} className="text-[10px] font-black bg-slate-100 text-slate-400 px-4 py-2 rounded-full uppercase tracking-wider">Sign out</button>
+                                </div>
+                                
+                                <div className="bg-white rounded-[2.5rem] border border-slate-100 shadow-sm overflow-hidden">
+                                    <div className="divide-y divide-slate-50">
+                                        {applications.length === 0 ? (
+                                            <div className="p-20 text-center">
+                                                <p className="text-slate-300 font-black italic">尚無任何申請數據</p>
+                                            </div>
+                                        ) : (
+                                            applications.map(app => (
+                                                <div key={app.id} className="p-8 hover:bg-slate-50/50 transition-colors group">
+                                                    <div className="flex justify-between items-start mb-4">
+                                                        <div>
+                                                            <div className="flex items-center gap-2 mb-1">
+                                                                <h4 className="font-black text-xl text-slate-900">{app.name}</h4>
+                                                                <span className="text-[10px] font-bold bg-slate-100 text-slate-400 px-2 py-0.5 rounded uppercase">{app.className}</span>
+                                                            </div>
+                                                            <p className="text-sm font-bold text-slate-400 tracking-tight">{app.studentId}</p>
+                                                        </div>
+                                                        <span className="px-4 py-1.5 rounded-full text-[10px] font-black uppercase bg-orange-100 text-orange-600 border border-orange-200/50">Pending</span>
+                                                    </div>
+                                                    
+                                                    <div className="grid grid-cols-2 gap-3 mb-4">
+                                                        <div className="bg-slate-50 p-4 rounded-2xl">
+                                                            <p className="text-[10px] font-black text-slate-300 uppercase mb-1">Bank Name</p>
+                                                            <p className="text-sm font-bold text-slate-700">({app.bankCode}) {app.bankName}</p>
+                                                        </div>
+                                                        <div className="bg-slate-50 p-4 rounded-2xl">
+                                                            <p className="text-[10px] font-black text-slate-300 uppercase mb-1">Account No.</p>
+                                                            <p className="text-sm font-bold text-slate-700 tracking-wider">{app.bankAccount}</p>
+                                                        </div>
+                                                    </div>
+                                                    
+                                                    <div className="bg-indigo-50/50 p-4 rounded-2xl border border-indigo-100/30">
+                                                        <p className="text-[10px] font-black text-indigo-300 uppercase mb-1">Reason</p>
+                                                        <p className="text-sm font-medium text-slate-600 italic">"{app.reason}"</p>
+                                                    </div>
+                                                </div>
+                                            ))
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+                    
+                    {/* 頁尾 */}
+                    <footer className="text-center pb-10">
+                        <p className="text-[10px] font-black text-slate-300 uppercase tracking-[0.3em]">NCUE Chinese Student Association © 2024</p>
+                    </footer>
                 </div>
-              </div>
+            );
+        }
 
-              <div className="space-y-2">
-                <label className="text-xs font-black text-slate-400 uppercase tracking-widest pl-2">匯款帳號</label>
-                <div className="relative">
-                  <input 
-                    type="text" 
-                    placeholder="請輸入 10-14 位帳號數字" 
-                    className="w-full px-6 py-5 bg-slate-50 border-none rounded-2xl focus:ring-2 focus:ring-indigo-600 font-black tracking-[0.1em]"
-                    value={accountNumber}
-                    onChange={e => setAccountNumber(e.target.value.replace(/\D/g, ''))}
-                  />
-                  {accountNumber.length > 0 && accountNumber.length < 10 && (
-                    <p className="absolute right-4 top-5 text-[10px] font-black text-orange-500 flex items-center gap-1"><AlertTriangle size={12} /> 長度不足</p>
-                  )}
-                </div>
-                <p className="text-[10px] text-slate-400 pl-2 font-bold italic">* 郵局帳號請輸入 14 位（局號 7 位 + 帳號 7 位）</p>
-              </div>
-
-              <div className="pt-4">
-                <button type="submit" className="w-full bg-slate-900 text-white font-black py-5 rounded-3xl shadow-xl hover:bg-black transition-all flex items-center justify-center gap-3">
-                  <Save size={20} /> 儲存資料並繼續
-                </button>
-              </div>
-            </form>
-          </div>
-        )}
-
-        {/* VIEW: APPLICATION */}
-        {view === 'application' && (
-          <div className="space-y-8 animate-in fade-in duration-500">
-            <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 rounded-[3rem] p-10 text-white shadow-2xl flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
-              <div className="absolute bottom-0 right-0 opacity-10 -mr-10 -mb-10"><FileText size={200} /></div>
-              <div className="relative z-10">
-                <p className="opacity-70 text-[10px] font-black uppercase tracking-[0.3em] mb-2">Authenticated Student</p>
-                <h2 className="text-4xl font-black mb-1">{userData?.name || "尚未填寫姓名"}</h2>
-                <div className="flex items-center gap-3 text-indigo-100 text-sm font-bold">
-                  <span>{userData?.studentId}</span>
-                  <span className="opacity-30">|</span>
-                  <span>{userData?.className}</span>
-                </div>
-              </div>
-              <button onClick={() => setView('profile')} className="self-start relative z-10 text-[11px] font-black bg-white/20 px-6 py-3 rounded-2xl hover:bg-white/30 transition-all uppercase tracking-widest border border-white/10">修改匯款資料</button>
-            </div>
-            
-            <div className="bg-white rounded-[3rem] p-10 border border-slate-100 shadow-sm">
-              <h2 className="text-xl font-black mb-10 text-slate-800 flex items-center gap-3">
-                <div className="w-2 h-8 bg-indigo-600 rounded-full"></div>
-                申請狀態
-              </h2>
-              
-              {applications.find(a => a.id === user.uid) ? (
-                <div className="p-10 rounded-[2.5rem] bg-slate-50 flex flex-col items-center text-center gap-6">
-                  <div className={`p-6 rounded-3xl ${
-                    applications.find(a => a.id === user.uid).status === 'pending' ? 'bg-orange-100 text-orange-600 animate-pulse' : 
-                    applications.find(a => a.id === user.uid).status === 'approved' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'
-                  }`}>
-                    {applications.find(a => a.id === user.uid).status === 'pending' ? <Clock size={40} /> : 
-                     applications.find(a => a.id === user.uid).status === 'approved' ? <CheckCircle size={40} /> : <XCircle size={40} />}
-                  </div>
-                  <div>
-                    <p className="font-black text-2xl mb-2 text-slate-800">
-                      {applications.find(a => a.id === user.uid).status === 'pending' ? '審核處理中' : 
-                       applications.find(a => a.id === user.uid).status === 'approved' ? '申請已通過' : '申請被駁回'}
-                    </p>
-                    <p className="text-sm text-slate-400 font-bold">預計核撥金額：$ {REFUND_AMOUNT} TWD</p>
-                  </div>
-                  {applications.find(a => a.id === user.uid).adminNote && (
-                    <div className="bg-red-50 p-4 rounded-2xl border border-red-100">
-                      <p className="text-xs text-red-600 font-black">管理員備註：{applications.find(a => a.id === user.uid).adminNote}</p>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <form onSubmit={handleSubmitApplication} className="space-y-8">
-                  <div className="p-8 bg-indigo-50/50 rounded-[2rem] border border-indigo-50 flex justify-between items-center group">
-                    <div>
-                      <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest mb-1">退費金額</p>
-                      <p className="text-4xl font-black text-indigo-600">$ {REFUND_AMOUNT} <span className="text-lg">TWD</span></p>
-                    </div>
-                    <div className="p-4 bg-white rounded-2xl text-indigo-300 shadow-sm group-hover:scale-110 transition-transform"><CreditCard size={32} /></div>
-                  </div>
-                  
-                  <div className="space-y-3">
-                    <label className="text-xs font-black text-slate-400 uppercase tracking-widest pl-2">退會理由簡述</label>
-                    <textarea name="reason" rows="4" required placeholder="例如：不再參與系學會相關活動..." className="w-full p-6 bg-slate-50 border-none rounded-3xl focus:ring-2 focus:ring-indigo-600 outline-none text-sm font-bold"></textarea>
-                  </div>
-                  
-                  <div className="bg-orange-50/50 p-6 rounded-3xl border border-orange-100 flex gap-4">
-                    <AlertTriangle className="text-orange-500 shrink-0" size={20} />
-                    <p className="text-xs text-orange-700 font-bold leading-relaxed">
-                      請再次確認撥款帳號：<br/>
-                      <span className="text-orange-800 font-black tracking-wider">
-                        ({userData?.bankCode}) {userData?.bankName} - {userData?.bankAccount}
-                      </span>
-                    </p>
-                  </div>
-
-                  <button type="submit" className="w-full bg-slate-900 text-white font-black py-5 rounded-3xl shadow-2xl hover:bg-black transition-all flex items-center justify-center gap-3">
-                    <Send size={20} /> 提交退費申請
-                  </button>
-                </form>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* ADMIN VIEWS (與之前相同) */}
-        {view === 'admin_login' && (
-          <div className="max-w-xs mx-auto text-center pt-20 animate-in zoom-in-95 duration-300">
-            <div className="w-24 h-24 bg-red-50 text-red-600 rounded-[2rem] flex items-center justify-center mx-auto mb-10 shadow-sm rotate-6 border border-red-100"><Lock size={48} /></div>
-            <h2 className="text-3xl font-black mb-2">後台驗證</h2>
-            <p className="text-slate-400 text-xs font-bold mb-10 tracking-[0.2em] uppercase">Security Clearance</p>
-            <form onSubmit={(e) => {
-              e.preventDefault();
-              if (adminInput === ADMIN_PASSWORD) { setView('admin_panel'); setAdminInput(''); }
-              else alert("拒絕訪問：密鑰錯誤");
-            }} className="space-y-6">
-              <input type="password" placeholder="ENTER ACCESS KEY" className="w-full p-5 bg-white border border-slate-200 rounded-3xl text-center outline-none focus:ring-2 focus:ring-red-500 font-mono tracking-[0.5em] font-black" value={adminInput} onChange={e => setAdminInput(e.target.value)} autoFocus />
-              <button type="submit" className="w-full bg-red-600 text-white font-black py-5 rounded-3xl shadow-xl hover:bg-red-700 transition-all">解鎖權限</button>
-            </form>
-          </div>
-        )}
-
-        {view === 'admin_panel' && (
-          <div className="space-y-8 animate-in fade-in duration-500">
-            <div className="flex items-center justify-between">
-              <h2 className="text-3xl font-black text-slate-800">控制面板</h2>
-              <button onClick={() => setView('home')} className="text-[10px] font-black bg-slate-200 px-6 py-3 rounded-full uppercase hover:bg-slate-300 transition-colors">退出管理</button>
-            </div>
-            
-            <div className="flex bg-white p-2 rounded-[2rem] border border-slate-200 shadow-sm">
-              <button onClick={() => setAdminTab('pending')} className={`flex-1 py-4 rounded-2xl text-[11px] font-black uppercase tracking-widest ${adminTab === 'pending' ? 'bg-indigo-600 text-white shadow-xl' : 'text-slate-400'}`}>待處理 ({applications.filter(a=>a.status==='pending').length})</button>
-              <button onClick={() => setAdminTab('content')} className={`flex-1 py-4 rounded-2xl text-[11px] font-black uppercase tracking-widest ${adminTab === 'content' ? 'bg-indigo-600 text-white shadow-xl' : 'text-slate-400'}`}>須知管理</button>
-              <button onClick={() => setAdminTab('history')} className={`flex-1 py-4 rounded-2xl text-[11px] font-black uppercase tracking-widest ${adminTab === 'history' ? 'bg-indigo-600 text-white shadow-xl' : 'text-slate-400'}`}>歷史紀錄</button>
-            </div>
-
-            {adminTab === 'pending' && (
-               <div className="space-y-6">
-               {applications.filter(a=>a.status==='pending').map(app => (
-                 <div key={app.id} className="bg-white rounded-[2.5rem] p-10 border border-slate-100 shadow-sm animate-in slide-in-from-right-4">
-                   <div className="flex justify-between items-start mb-6">
-                     <div>
-                       <h3 className="font-black text-2xl mb-1">{app.name}</h3>
-                       <p className="text-sm font-bold text-slate-400">{app.studentId} · {app.className}</p>
-                     </div>
-                   </div>
-                   
-                   <div className="bg-slate-50 p-6 rounded-3xl mb-8 space-y-4">
-                     <div>
-                        <p className="text-[10px] font-black text-slate-300 uppercase mb-1">撥款帳戶</p>
-                        <p className="text-sm font-black text-indigo-700 tracking-tight">{app.bankInfo}</p>
-                     </div>
-                   </div>
-
-                   <div className="flex gap-4">
-                     <button onClick={() => handleAdminAction(app.id, 'approved')} className="flex-1 bg-green-600 text-white py-4 rounded-2xl font-black text-sm shadow-lg shadow-green-100 hover:bg-green-700">核可申請</button>
-                     <button onClick={() => setShowRejectModal(app.id)} className="flex-1 border-2 border-red-50 text-red-500 py-4 rounded-2xl font-black text-sm hover:bg-red-50">駁回申請</button>
-                   </div>
-                 </div>
-               ))}
-               {applications.filter(a=>a.status==='pending').length === 0 && <div className="text-center py-24 bg-white rounded-[3rem] border border-dashed border-slate-200 text-slate-300 font-bold">目前無待處理申請</div>}
-             </div>
-            )}
-          </div>
-        )}
-      </main>
-
-      {/* Reject Modal */}
-      {showRejectModal && (
-        <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-md z-[100] flex items-center justify-center p-6">
-          <div className="bg-white rounded-[3rem] w-full max-w-md p-10 shadow-2xl">
-            <h3 className="text-2xl font-black mb-4">駁回此申請</h3>
-            <textarea className="w-full p-6 bg-slate-50 border-none rounded-2xl mb-10 text-sm font-bold outline-none" rows="4" value={rejectReason} onChange={e => setRejectReason(e.target.value)} placeholder="說明駁回原因..."></textarea>
-            <div className="flex gap-4">
-              <button onClick={() => handleAdminAction(showRejectModal, 'rejected', rejectReason)} className="flex-[2] bg-red-600 text-white py-5 rounded-2xl font-black shadow-xl shadow-red-100">確認駁回</button>
-              <button onClick={() => {setShowRejectModal(null); setRejectReason('');}} className="flex-1 bg-slate-100 text-slate-400 py-5 rounded-2xl font-black">取消</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <footer className="mt-20 py-16 border-t border-slate-100 text-center">
-        <p className="text-[11px] font-black text-slate-300 uppercase tracking-[0.4em]">NCUE Chinese · Students Association · 2024</p>
-      </footer>
-    </div>
-  );
-}
-
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
